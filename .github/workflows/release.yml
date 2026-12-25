@@ -1,0 +1,180 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (e.g. v1.6.0, defaults to v<VERSION>)"
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Build, Verify & Publish Release (macOS 15)
+    runs-on: macos-15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Verify tag matches VERSION
+        run: |
+          source VERSION
+          EXPECTED_TAG="v${VERSION}"
+          if [[ "${GITHUB_EVENT_NAME}" == "push" ]]; then
+            RELEASE_TAG="${GITHUB_REF_NAME}"
+          elif [[ -n "${{ inputs.tag }}" ]]; then
+            RELEASE_TAG="${{ inputs.tag }}"
+          else
+            RELEASE_TAG="${EXPECTED_TAG}"
+          fi
+
+          if [[ "${RELEASE_TAG}" != "${EXPECTED_TAG}" ]]; then
+            echo "错误: 标签 ${RELEASE_TAG} 与 VERSION 文件 (${EXPECTED_TAG}) 不一致！" >&2
+            exit 1
+          fi
+
+          echo "VERSION=${VERSION}" >> "$GITHUB_ENV"
+          echo "BUILD=${BUILD}" >> "$GITHUB_ENV"
+          echo "RELEASE_TAG=${RELEASE_TAG}" >> "$GITHUB_ENV"
+          echo "Verified release tag: ${RELEASE_TAG} (build ${BUILD})"
+
+      - name: Setup code signing (Developer ID if configured, else ad-hoc)
+        env:
+          APPLE_CERTIFICATE_BASE64: ${{ secrets.APPLE_CERTIFICATE_BASE64 }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+        run: |
+          if [[ -n "$APPLE_CERTIFICATE_BASE64" && -n "$APPLE_CERTIFICATE_PASSWORD" && -n "$APPLE_SIGNING_IDENTITY" ]]; then
+            echo "检测到 Apple Developer ID 证书配置，正在导入临时钥匙串..."
+            KEYCHAIN_PATH="${RUNNER_TEMP}/app-signing.keychain-db"
+            KEYCHAIN_PASSWORD="$(openssl rand -base64 24)"
+            CERT_PATH="${RUNNER_TEMP}/certificate.p12"
+
+            echo "$APPLE_CERTIFICATE_BASE64" | base64 --decode > "$CERT_PATH"
+            security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+            security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
+            security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+            security import "$CERT_PATH" -P "$APPLE_CERTIFICATE_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN_PATH"
+            security list-keychains -d user -s "$KEYCHAIN_PATH" login.keychain-db
+            security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+            rm -f "$CERT_PATH"
+
+            echo "SIGN_IDENTITY=${APPLE_SIGNING_IDENTITY}" >> "$GITHUB_ENV"
+            echo "KEYCHAIN_PATH=${KEYCHAIN_PATH}" >> "$GITHUB_ENV"
+            echo "SIGN_MODE=developer-id" >> "$GITHUB_ENV"
+
+            if [[ -n "$APPLE_ID" && -n "$APPLE_TEAM_ID" && -n "$APPLE_APP_SPECIFIC_PASSWORD" ]]; then
+              echo "ENABLE_NOTARIZE=1" >> "$GITHUB_ENV"
+            else
+              echo "ENABLE_NOTARIZE=0" >> "$GITHUB_ENV"
+            fi
+          else
+            echo "未配置 Apple Developer ID Secrets，使用标准 ad-hoc 签名 (-)。"
+            echo "SIGN_IDENTITY=-" >> "$GITHUB_ENV"
+            echo "SIGN_MODE=ad-hoc" >> "$GITHUB_ENV"
+            echo "ENABLE_NOTARIZE=0" >> "$GITHUB_ENV"
+          fi
+
+      - name: Build Universal App
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+        run: |
+          BUILD_ARGS=(--arch universal --sign "$SIGN_IDENTITY")
+          if [[ "${ENABLE_NOTARIZE}" == "1" ]]; then
+            BUILD_ARGS+=(--notarize)
+          fi
+          ./scripts/build.sh "${BUILD_ARGS[@]}"
+
+      - name: Run automated tests
+        run: ./scripts/test.sh --app build/极简右键.app --expected-arch universal
+
+      - name: Package ZIP, DMG and SHA256SUMS
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+        run: |
+          PKG_ARGS=(--app build/极简右键.app --output dist)
+          if [[ "${ENABLE_NOTARIZE}" == "1" ]]; then
+            PKG_ARGS+=(--notarize)
+          fi
+          ./scripts/package.sh "${PKG_ARGS[@]}"
+          (cd dist && shasum -a 256 -c SHA256SUMS.txt)
+
+      - name: Generate Release notes
+        run: |
+          SUMS_CONTENT="$(cat dist/SHA256SUMS.txt)"
+          cat > release_notes.md <<EOF
+          ## 极简右键 ${RELEASE_TAG} (Build ${BUILD})
+
+          原生 macOS 访达右键菜单扩展（macOS 13.0+，Universal \`arm64\` + \`x86_64\`）。
+
+          ### 推荐安装方式（免“文件已损坏”提示 / Quarantine-Free Install）
+
+          **方式一：一行命令安装（推荐）**
+          \`\`\`bash
+          curl -fsSL https://raw.githubusercontent.com/UnityX103/MinimalRightClick/main/scripts/install.sh | bash
+          \`\`\`
+
+          **方式二：Homebrew Cask 安装**
+          \`\`\`bash
+          brew tap UnityX103/minimal-right-click https://github.com/UnityX103/MinimalRightClick
+          brew install --cask --no-quarantine minimal-right-click
+          \`\`\`
+
+          **方式三：手动下载 DMG 安装**
+          1. 下载下方 \`MinimalRightClick-${RELEASE_TAG}-universal.dmg\` 并拖入 \`Applications\`。
+          2. 若通过浏览器直接下载（未配置 Apple Developer ID 公证时），首次打开如提示“已损坏”或无法验证开发者，请在终端执行以下命令清除浏览器隔离属性：
+          \`\`\`bash
+          xattr -cr /Applications/极简右键.app
+          \`\`\`
+          3. 打开 **系统设置 → 通用 → 登录项与扩展 → 访达扩展**，勾选 **极简右键**。
+
+          ---
+
+          ### 本版亮点 / Highlights
+          - **进入终端**：优先使用 iTerm2，未安装时自动回退至 macOS 系统自带「终端」（Terminal.app）；选中文件自动打开父目录，选中普通文件夹直接进入该目录。
+          - **新建 → JSON 文件**：默认创建 \`untitled.json\`（重名自动递增 \`untitled (2).json\`），创建后在访达自动高亮选中。
+          - **拷贝路径**：支持多选换行拼接，或在文件夹空白处复制当前目录路径。
+          - **在 CrossOver 运行**：仅在本机已安装 \`/Applications/CrossOver.app\` 且选中 \`.exe/.bat/.cmd/.msi/.lnk\` 时显示，自动探测有效容器（优先 \`Steam\`）。
+
+          ### SHA-256 校验
+          \`\`\`text
+          ${SUMS_CONTENT}
+          \`\`\`
+          EOF
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          ZIP_FILE="dist/MinimalRightClick-${RELEASE_TAG}-universal.zip"
+          DMG_FILE="dist/MinimalRightClick-${RELEASE_TAG}-universal.dmg"
+          SUMS_FILE="dist/SHA256SUMS.txt"
+
+          if gh release view "${RELEASE_TAG}" >/dev/null 2>&1; then
+            gh release edit "${RELEASE_TAG}" \
+              --title "极简右键 ${RELEASE_TAG}" \
+              --notes-file release_notes.md
+            gh release upload "${RELEASE_TAG}" "${ZIP_FILE}" "${DMG_FILE}" "${SUMS_FILE}" --clobber
+          else
+            gh release create "${RELEASE_TAG}" \
+              "${ZIP_FILE}" "${DMG_FILE}" "${SUMS_FILE}" \
+              --title "极简右键 ${RELEASE_TAG}" \
+              --notes-file release_notes.md
+          fi
+
+      - name: Cleanup temporary keychain
+        if: always() && env.KEYCHAIN_PATH != ''
+        run: security delete-keychain "$KEYCHAIN_PATH" || true

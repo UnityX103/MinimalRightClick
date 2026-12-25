@@ -1,0 +1,43 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+
+jobs:
+  build-and-test:
+    name: Build Universal & Test (macOS 15)
+    runs-on: macos-15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Load version metadata
+        run: |
+          source VERSION
+          echo "VERSION=${VERSION}" >> "$GITHUB_ENV"
+          echo "BUILD=${BUILD}" >> "$GITHUB_ENV"
+          echo "Building v${VERSION} (build ${BUILD})"
+
+      - name: Build Universal App
+        run: ./scripts/build.sh --arch universal --sign -
+
+      - name: Run automated tests
+        run: ./scripts/test.sh --app build/极简右键.app --expected-arch universal
+
+      - name: Package ZIP, DMG and SHA256SUMS
+        run: |
+          ./scripts/package.sh --app build/极简右键.app --output dist
+          (cd dist && shasum -a 256 -c SHA256SUMS.txt)
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: MinimalRightClick-v${{ env.VERSION }}-universal
+          path: |
+            dist/MinimalRightClick-v${{ env.VERSION }}-universal.zip
+            dist/MinimalRightClick-v${{ env.VERSION }}-universal.dmg
+            dist/SHA256SUMS.txt
+          retention-days: 14
