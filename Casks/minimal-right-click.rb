@@ -1,6 +1,6 @@
 cask "minimal-right-click" do
   version "1.6.0"
-  sha256 :no_check
+  sha256 "17640b6af0ddba78bad8ba7ce924fc0d912f8eb351a6fe8d21b6392b21df67b8"
 
   url "https://github.com/UnityX103/MinimalRightClick/releases/download/v#{version}/MinimalRightClick-v#{version}-universal.zip"
   name "极简右键"
