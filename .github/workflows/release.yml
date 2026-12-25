@@ -129,9 +129,9 @@ jobs:
 
           **方式二：Homebrew 一键安装（[Cask 地址](https://github.com/UnityX103/MinimalRightClick/blob/main/Casks/minimal-right-click.rb)）**
           \`\`\`bash
-          brew tap UnityX103/minimal-right-click https://github.com/UnityX103/MinimalRightClick && brew install --cask minimal-right-click
+          brew tap UnityX103/minimal-right-click https://github.com/UnityX103/MinimalRightClick && (brew trust unityx103/minimal-right-click 2>/dev/null || true) && brew install --cask minimal-right-click
           \`\`\`
-          > Cask 的 \`postflight\` 会自动清理隔离属性并注册启用访达扩展，兼容现代 Homebrew（已移除 \`--no-quarantine\`）。
+          > 兼容 Homebrew 7+（自动执行 \`brew trust\`）与旧版 Homebrew；Cask 的 \`postflight\` 会自动清理隔离属性并注册启用访达扩展，无需已移除的 \`--no-quarantine\`。
 
           **方式三：手动下载 DMG 安装**
           1. 下载下方 \`MinimalRightClick-${RELEASE_TAG}-universal.dmg\` 并拖入 \`Applications\`。

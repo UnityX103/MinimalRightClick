@@ -29,10 +29,10 @@ curl -fsSL https://raw.githubusercontent.com/UnityX103/MinimalRightClick/main/sc
 
 Cask 源码地址：[Casks/minimal-right-click.rb](https://github.com/UnityX103/MinimalRightClick/blob/main/Casks/minimal-right-click.rb)
 
-复制以下单行命令即可完成 Tap 与安装（`postflight` 会自动清除隔离属性、注册应用并启用访达扩展，适配现代 Homebrew 5+/7+ 无需已废弃的 `--no-quarantine` 参数）：
+复制以下单行命令即可完成 Tap、信任与安装（兼容 Homebrew 7+ 的 `brew trust` 机制及旧版 Homebrew；`postflight` 会自动清除隔离属性、注册应用并启用访达扩展，无需已移除的 `--no-quarantine` 参数）：
 
 ```bash
-brew tap UnityX103/minimal-right-click https://github.com/UnityX103/MinimalRightClick && brew install --cask minimal-right-click
+brew tap UnityX103/minimal-right-click https://github.com/UnityX103/MinimalRightClick && (brew trust unityx103/minimal-right-click 2>/dev/null || true) && brew install --cask minimal-right-click
 ```
 
 ### 方式三：手动下载 DMG 安装
