@@ -127,19 +127,25 @@ jobs:
           curl -fsSL https://raw.githubusercontent.com/UnityX103/MinimalRightClick/main/scripts/install.sh | bash
           \`\`\`
 
-          **方式二：Homebrew Cask 安装**
+          **方式二：Homebrew 一键安装（[Cask 地址](https://github.com/UnityX103/MinimalRightClick/blob/main/Casks/minimal-right-click.rb)）**
           \`\`\`bash
-          brew tap UnityX103/minimal-right-click https://github.com/UnityX103/MinimalRightClick
-          brew install --cask --no-quarantine minimal-right-click
+          brew tap UnityX103/minimal-right-click https://github.com/UnityX103/MinimalRightClick && brew install --cask minimal-right-click
           \`\`\`
+          > Cask 的 \`postflight\` 会自动清理隔离属性并注册启用访达扩展，兼容现代 Homebrew（已移除 \`--no-quarantine\`）。
 
           **方式三：手动下载 DMG 安装**
           1. 下载下方 \`MinimalRightClick-${RELEASE_TAG}-universal.dmg\` 并拖入 \`Applications\`。
-          2. 若通过浏览器直接下载（未配置 Apple Developer ID 公证时），首次打开如提示“已损坏”或无法验证开发者，请在终端执行以下命令清除浏览器隔离属性：
+          2. 运行下方独立初始化命令（清理浏览器隔离属性、注册应用并启用访达扩展）：
           \`\`\`bash
-          xattr -cr /Applications/极简右键.app
+          curl -fsSL https://raw.githubusercontent.com/UnityX103/MinimalRightClick/main/scripts/init.sh | bash
           \`\`\`
-          3. 打开 **系统设置 → 通用 → 登录项与扩展 → 访达扩展**，勾选 **极简右键**。
+          > 或手动清理隔离属性：\`xattr -cr /Applications/极简右键.app\`，并在 **系统设置 → 通用 → 登录项与扩展 → 访达扩展** 中勾选 **极简右键**。
+
+          **独立初始化命令（安装后随时可重跑）**
+          \`\`\`bash
+          curl -fsSL https://raw.githubusercontent.com/UnityX103/MinimalRightClick/main/scripts/init.sh | bash
+          \`\`\`
+          > 附加 \`-s -- --open-settings\` 可自动打开系统扩展设置页，附加 \`-s -- --restart-finder\` 可重启访达刷新菜单。
 
           ---
 

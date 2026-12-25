@@ -25,28 +25,44 @@ curl -fsSL https://raw.githubusercontent.com/UnityX103/MinimalRightClick/main/sc
 
 脚本会自动查询 GitHub Release、校验 `SHA256SUMS.txt`、安装到 `/Applications/极简右键.app`、清除隔离属性并自动注册启用访达扩展。
 
-### 方式二：Homebrew Cask 安装（免隔离）
+### 方式二：Homebrew 一键安装（免“文件已损坏”弹窗）
+
+Cask 源码地址：[Casks/minimal-right-click.rb](https://github.com/UnityX103/MinimalRightClick/blob/main/Casks/minimal-right-click.rb)
+
+复制以下单行命令即可完成 Tap 与安装（`postflight` 会自动清除隔离属性、注册应用并启用访达扩展，适配现代 Homebrew 5+/7+ 无需已废弃的 `--no-quarantine` 参数）：
 
 ```bash
-brew tap UnityX103/minimal-right-click https://github.com/UnityX103/MinimalRightClick
-brew install --cask --no-quarantine minimal-right-click
+brew tap UnityX103/minimal-right-click https://github.com/UnityX103/MinimalRightClick && brew install --cask minimal-right-click
 ```
 
 ### 方式三：手动下载 DMG 安装
 
 1. 前往 [Releases](https://github.com/UnityX103/MinimalRightClick/releases) 下载最新版 `MinimalRightClick-vX.Y.Z-universal.dmg`。
 2. 打开 DMG，将 `极简右键.app` 拖入 `Applications` 文件夹。
-3. 由于默认发版采用 ad-hoc 签名（未接入付费 Apple Developer ID 公证），通过浏览器直接下载的文件会带有 `com.apple.quarantine` 隔离属性；若首次启动提示“已损坏”或无法验证开发者，请在终端执行一次：
+3. 执行下方「独立初始化命令」，一键清理浏览器隔离属性（避免提示“已损坏”）并注册启用访达扩展。
+
+## 独立初始化命令（清理隔离属性 + 注册并启用访达扩展）
+
+无论是手动拖入 DMG 安装，还是系统升级/重装后右键菜单未显示，都可以随时单独运行初始化脚本（执行 `xattr` 清隔离、`lsregister` 注册、`pluginkit` 注册启用并检查状态）：
 
 ```bash
-xattr -cr /Applications/极简右键.app
+# 远程一行初始化
+curl -fsSL https://raw.githubusercontent.com/UnityX103/MinimalRightClick/main/scripts/init.sh | bash
+
+# 如需初始化后自动打开「系统设置 → 扩展」页面核对勾选状态
+curl -fsSL https://raw.githubusercontent.com/UnityX103/MinimalRightClick/main/scripts/init.sh | bash -s -- --open-settings
+
+# 在仓库目录本地运行
+./scripts/init.sh
 ```
 
-## 启用访达扩展
+> 可选参数：`--open-settings`（自动打开系统扩展设置页）、`--restart-finder`（重启访达立即刷新菜单）、`--app <路径>`（自定义应用路径）。
 
-安装脚本与 Homebrew Cask 会自动调用 `lsregister` 与 `pluginkit` 启用扩展。如右键菜单未立即生效，请手动确认：
+## 手动检查访达扩展
 
-1. 打开 **系统设置 → 通用 → 登录项与扩展 → 访达扩展**。
+如右键菜单仍未立即生效，请手动确认：
+
+1. 打开 **系统设置 → 通用 → 登录项与扩展 → 访达扩展**（或终端运行 `open "x-apple.systempreferences:com.apple.ExtensionsPreferences"`）。
 2. 勾选 **极简右键**。
 3. 如仍未显示，可按住 `Option` 右键程序坞中的访达图标，点击 **重新开启**。
 

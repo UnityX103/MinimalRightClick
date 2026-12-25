@@ -109,14 +109,17 @@ pkill -x MinimalRightClick 2>/dev/null || true
 pkill -x MinimalRightClickExtension 2>/dev/null || true
 sleep 0.2
 
-RUN_SUDO=()
-if [[ ! -w "/Applications" ]]; then
-    RUN_SUDO=(sudo)
-fi
+run_privileged() {
+    if [[ -w "/Applications" ]]; then
+        "$@"
+    else
+        sudo "$@"
+    fi
+}
 
-"${RUN_SUDO[@]}" rm -rf "$DEST_APP"
-"${RUN_SUDO[@]}" ditto "${EXTRACT_DIR}/${APP_NAME}" "$DEST_APP"
-"${RUN_SUDO[@]}" xattr -dr com.apple.quarantine "$DEST_APP" 2>/dev/null || true
+run_privileged rm -rf "$DEST_APP"
+run_privileged ditto "${EXTRACT_DIR}/${APP_NAME}" "$DEST_APP"
+run_privileged xattr -dr com.apple.quarantine "$DEST_APP" 2>/dev/null || true
 
 echo "[5/5] 注册并启用访达扩展..."
 LSREGISTER="/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"

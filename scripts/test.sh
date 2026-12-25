@@ -59,6 +59,7 @@ if [[ ! -d "$APP_PATH" ]]; then
     echo "错误: 未找到应用包 $APP_PATH，请先运行 ./scripts/build.sh" >&2
     exit 1
 fi
+APP_PATH="$(cd "$(dirname "$APP_PATH")" && pwd)/$(basename "$APP_PATH")"
 
 plutil -lint \
     "$APP_PATH/Contents/Info.plist" \
